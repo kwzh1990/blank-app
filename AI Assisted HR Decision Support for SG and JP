@@ -1,0 +1,89 @@
+import streamlit as st
+
+st.set_page_config(page_title="HR Copilot", layout="wide")
+
+# ---------------- UI HEADER ----------------
+st.title("HR Copilot")
+st.caption("AI-assisted HR decision support for Singapore & Japan")
+
+# ---------------- SIDEBAR ----------------
+with st.sidebar:
+    st.header("Scenario Setup")
+
+    country = st.selectbox("Country", ["Singapore (SG)", "Japan (JP)"])
+    scenario = st.selectbox(
+        "Scenario",
+        ["Termination (No Cause)", "Termination (With Cause)", "PIP"]
+    )
+
+    st.divider()
+
+    st.subheader("Employee Context")
+    tenure = st.text_input("Tenure (e.g. 3 months, 2 years)")
+    documentation = st.selectbox("Documentation", ["None", "Partial", "Strong"])
+    risk_flag = st.selectbox("Known Issues", ["None", "Performance", "Misconduct"])
+
+# ---------------- MAIN INPUT ----------------
+facts = st.text_area(
+    "Describe situation",
+    placeholder="e.g. Employee in probation, poor performance, no prior warnings"
+)
+
+# ---------------- MOCK INTELLIGENCE ----------------
+def generate_mock(country, scenario, facts, documentation, risk_flag):
+    high_risk = (
+        "Japan" in country and "Termination" in scenario
+    ) or documentation == "None"
+
+    risk = "HIGH" if high_risk else "MEDIUM"
+
+    steps = [
+        "Review employment documentation",
+        "Validate termination justification",
+        "Ensure process alignment with local labor norms",
+        "Prepare communication plan"
+    ]
+
+    wording = "We will proceed following company policy and local requirements."
+
+    return {
+        "summary": f"HR review for {country} - {scenario}",
+        "steps": steps,
+        "risk": risk,
+        "wording": wording,
+        "confidence": "Mock mode (rule-based)"
+    }
+
+# ---------------- OUTPUT ----------------
+if st.button("Generate HR Guidance"):
+
+    result = generate_mock(country, scenario, facts, documentation, risk_flag)
+
+    col1, col2 = st.columns([2, 1])
+
+    with col1:
+        st.subheader("Summary")
+        st.write(result["summary"])
+
+        st.subheader("Recommended Steps")
+        for s in result["steps"]:
+            st.markdown(f"- {s}")
+
+        st.subheader("Suggested Wording")
+        st.info(result["wording"])
+
+    with col2:
+        st.subheader("Risk Assessment")
+
+        if result["risk"] == "HIGH":
+            st.error("HIGH RISK")
+        else:
+            st.warning("MEDIUM RISK")
+
+        st.caption(result["confidence"])
+
+        st.subheader("Key Inputs")
+        st.write(f"Country: {country}")
+        st.write(f"Scenario: {scenario}")
+        st.write(f"Documentation: {documentation}")
+        st.write(f"Issues: {risk_flag}")
