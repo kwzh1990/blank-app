@@ -1,0 +1,307 @@
+---
+Title: "Commonly used code for Employee Surveys analysis"
+Author: "Kenneth Wee"
+Date Created: 8/1/2024
+Last Edited: 9/5/2024
+---
+READ ME
+This is an R Markdown Notebook. When you execute code within the notebook, the results appear beneath the code. 
+Examples given below are generated using the April 2024 EVS data.
+Please load and name the data set first before commencing analysis. In the examples given below, the data set has been loaded and named "evs_apr24".
+Note that this is meant to be a code template, not an exhaustive repository of all code. Hence, variable names and other modifications (e.g. filtering, sub-setting) should be made to the code to fit your unique use case. The lack of standardization (e.g. some results are arranged in ascending order, while others are in descending order) is intentional so that code for each case is shown.
+---
+
+Analysis: Create new groups
+Description: In the example below, we create new groups to have mid-year ratings of '4' or '5' catgeorized as 'High', '3' as 'Mid', and '2' or '1' as 'Low'. This code can be re-purposed for creation of other groups too such as regrouping job levels or engagement scores. 
+Code explanation: We create a new variable 'midyear_rating_kwee', then regroup existing mid-year ratings in midyear_rating as 'High'/ 'Mid'/ 'Low', and store these new groups in our newly created variable 'midyear_rating_kwee'.
+
+```{r}
+evs_apr24$midyear_rating_kwee <- NA 
+evs_apr24$midyear_rating_kwee[evs_apr24$midyear_rating %in% c("4", "5")] <- "High"
+evs_apr24$midyear_rating_kwee[evs_apr24$midyear_rating == "3"] <- "Mid"
+evs_apr24$midyear_rating_kwee[evs_apr24$midyear_rating %in% c("1", "2")] <- "Low"
+midyear_rating_counts <- table(evs_apr24$midyear_rating_kwee)
+print(midyear_rating_counts)
+```
+
+Analysis: Slicing scores by a specific item
+Description: In the example below, we are interested in the scores of all items and the score difference between employees who have rated "Energy" unfavorably (0/25) versus employees who have rated "Energy" favorably (75/100).
+Code explanation: We create two subsets (subset1 and subset2) containing scores of employees who rated energy unfavorably and favorably respectively. Then, we run a loop to generate scores of all items with "glint" in its name (items with "glint" in its name are cleaned survey variables) and calculate the difference in score for each item. Results are listed in descending order of the score difference. 
+
+```{r}
+subset1 <- evs_apr24[evs_apr24$evs_energy_glint %in% c("25", "0"), ]
+subset2 <- evs_apr24[evs_apr24$evs_energy_glint %in% c("100", "75"), ]
+glint_cols <- grep("glint", names(evs_apr24), value = TRUE)
+result <- data.frame(
+  Variable = character(),
+  Avg_Score_25_0 = numeric(),
+  Avg_Score_100_75 = numeric(),
+  Difference = numeric(),
+  stringsAsFactors = FALSE
+)
+for (col in glint_cols) {
+  avg_score_25_0 <- round(mean(subset1[[col]], na.rm = TRUE))
+  avg_score_100_75 <- round(mean(subset2[[col]], na.rm = TRUE))
+  difference <- avg_score_100_75 - avg_score_25_0
+  
+  result <- rbind(result, data.frame(
+    Variable = col,
+    Avg_Score_25_0 = avg_score_25_0,
+    Avg_Score_100_75 = avg_score_100_75,
+    Difference = difference,
+    stringsAsFactors = FALSE
+  ))
+}
+result <- result[order(-result$Difference), ]
+print(result)
+
+```
+
+Analysis: Examining statistical differences in scores using a t test
+Description: In the example below, we are interested in whether the strategy scores of employees who rated energy favorably differ significantly from those who rated strategy unfavorably.
+Code explanation: We create two subsets (subset3 and subset4) containing strategy scores of employees who rated energy favorably and unfavorably respectively. Then, we perform a t-test to examine the differences between these two subsets. 
+
+```{r}
+subset3 <- evs_apr24[evs_apr24$evs_energy_glint %in% c("75", "100"), "evs_strategy_well_informed_glint"]
+subset4 <- evs_apr24[evs_apr24$evs_energy_glint %in% c("25", "0"), "evs_strategy_well_informed_glint"]
+ttest_result <- t.test(x=subset3, y=subset4)
+print(ttest_result)
+```
+
+Analysis: Summarize scores by a demographic group (e.g., L2, tenure, etc.)
+Description: In the example below, we summarize average scores of the strategy item by L2 orgs, and arrange the scores in ascending order.
+Code explanation: We group the results by L2 orgs first, then calculate the mean score for each org, its n size, then arrange the scores in ascending order.
+
+```{r}
+library(dplyr)
+strategy_l2 <- evs_apr24 %>%
+  group_by(l2_org_name) %>%
+  summarise(meanstrategyl2 = mean(evs_strategy_well_informed_glint, na.rm=TRUE),  n = n()) %>%
+  arrange(meanstrategyl2)
+strategy_l2 %>% tbl_df %>% print(n=100)
+```
+
+Analysis: Summarize scores by two demographic groups (e.g., L2, tenure, etc.)
+Description: In the example below, we summarize average scores of the strategy item by job category and L3 orgs, and arrange the scores in ascending order.
+Code explanation: We group the results by job category first, then L3 orgs, then calculate the mean score for each row, its n size, then arrange the scores in ascending order.
+
+```{r}
+library(dplyr)
+average_scores <- evs_apr24 %>%
+  group_by(job_category_group_evs, l3_org_name) %>%
+  summarize(avg_strategy_score = mean(evs_strategy_well_informed_glint, na.rm = TRUE),
+            n = n()) %>%
+  arrange(avg_strategy_score) %>%
+  mutate(avg_strategy_score = round(avg_strategy_score))
+average_scores %>% tbl_df %>% print(n=100)
+```
+
+Analysis: Summarize scores for a specific group
+Description: In the example below, we summarize average scores of the strategy item for a specific L3 org (Site ENG) by job categories.
+Code explanation: We filter the data set to just Site ENG, then group the results by job category, then calculate the mean score for each row, its n size, then arrange the scores in ascending order.
+
+```{r}
+library(dplyr)
+average_scores <- evs_apr24 %>%
+  filter(l3_org_name == "Site Engineering") %>%
+  group_by(job_category_group_evs, l3_org_name) %>%
+  summarize(avg_strategy_score = mean(evs_strategy_well_informed_glint, na.rm = TRUE),
+            n = n()) %>%
+  arrange(avg_strategy_score) %>%
+  mutate(avg_strategy_score = round(avg_strategy_score))
+print(average_scores)
+```
+
+Analysis: Correlation of a specific item with all other items
+Description: In the example below, we run a spearman corrleation between strategy and all other items to get the r values, p values, and whether it's significant.
+Code explanation: We get all cleaned items data columns (everything with 'glint' affixed), calculate correlations, then create a data frame to store these results.
+
+```{r}
+glint_cols <- grep("glint", names(evs_apr24), value = TRUE)
+evs_apr24[, glint_cols] <- lapply(evs_apr24[, glint_cols], as.numeric)
+correlation_results <- lapply(glint_cols, function(col) {
+  correlations <- cor.test(evs_apr24$evs_strategy_well_informed_glint, evs_apr24[[col]], method = "spearman")
+  list(correlation = correlations$estimate,
+       p_value = correlations$p.value,
+       significant = ifelse(correlations$p.value < 0.05, "Yes", "No"))
+})
+correlation_results <- data.frame(
+  variable = glint_cols,
+  correlation = unlist(lapply(correlation_results, function(x) x$correlation)),
+  p_value = unlist(lapply(correlation_results, function(x) x$p_value)),
+  significant = unlist(lapply(correlation_results, function(x) x$significant))
+)
+print(correlation_results)
+
+```
+
+Analysis: Correlation of a specific item with another specific item
+Description: In the example below, we run a correlation between individual work prioritization and team work prioritization. 
+Code explanation: We calculate the correlation coefficient and the p value between the two prioritization items.
+
+```{r}
+correlation_test <- cor.test(evs_apr24$evs_work_prioritization_glint, evs_apr24$evs_team_work_prioritization_glint)
+correlation_coefficient <- correlation_test$estimate
+p_value <- correlation_test$p.value
+print(paste("Correlation coefficient:", correlation_coefficient))
+print(paste("P-value:", p_value))
+```
+
+Analysis: Relative weights analysis of a specific item
+Description: In the example below, we are interested in the relative importance of different survey items in influencing the scores of the strategy item.
+Code explanation: We first load the rwa library that allows us to run the code, then obtain all cleaned items data columns (everything with 'glint' affixed), then run and print the results of the relative weights analysis.
+
+```{r}
+library(rwa)
+glint_cols <- grep("glint", names(evs_apr24), value = TRUE)
+strategy_drivers <- rwa(evs_apr24, "evs_strategy_well_informed_glint",glint_cols, applysigns = TRUE)
+strategy_drivers
+```
+
+Analysis: Intent to stay by demographics
+Description: In the example below, we are interested in the number and percentage of respondents with low intent to stay within each L2 org.
+Code explanation: We create a table (low_its_l2_org), then group the data by l2 orgs and summarize the number and percentage of respondents with low intent to stay. The data is then arranged in descending order by percentages.
+
+```{r}
+low_its_l2_org <- evs_apr24 %>%
+  group_by(l2_org_name) %>%
+  summarise(
+    Total_n = n(), 
+    Total_respondents_with_Low_ITS = sum(evs_intent_to_stay %in% c("6 months or fewer", "6 months to 1 year")),
+    Percentage = (Total_respondents_with_Low_ITS / Total_n) * 100
+  ) %>%
+  arrange(desc(Percentage))
+low_its_l2_org %>% print(n = 20)
+
+```
+
+Analysis: Logistic regression
+Description: In the example below, we perform logistic regression on a binary variable (intent to stay 1 year or less).
+Code explanation: We get all cleaned data columns (everything with 'glint' affixed), create a subset of the full data set with relevant variables (in this example here, all glint survey items, tenure, workplace, l2 org, job category), omit empty data. then perform a logistic regression with intent to stay one year or less as the binary dependent variable, demographics as control variables, and all other glint survey items.
+
+```{r}
+glint_cols <- grep("glint", names(evs_apr24), value = TRUE)
+selected_cols <- c("l2_org_name", "workplace_type", "tenure_years_group", "job_category_group_evs", "evs_intent_to_stay_1yearorless", glint_cols)
+its_data <- evs_apr24[selected_cols]
+evs_apr24_its_complete <- its_data[complete.cases(its_data), ]
+formula_str <- paste("evs_intent_to_stay_1yearorless ~ l2_org_name + workplace_type + tenure_years_group + job_category_group_evs +", paste(glint_cols, collapse = " + "))
+its.log.model <- glm(formula_str, data = evs_apr24_its_complete, family = "binomial")
+summary(its.log.model)
+its.log.step.model <- MASS::stepAIC(its.log.model, direction = "both", trace = FALSE)
+summary(its.log.step.model)
+
+```
+
+Analysis: Break and count instances of multi-select questions (e.g. program participation in April 24 EVS, and all Intent to Stay follow-up questions)
+Description: Multi-select questions often have "," both within a response option itself, and as a separator between two distinct options. This makes it difficult to analyze, so we have to change one of the "," before commencing any other analysis. In this example, we are interested in the average energy scores of respondents with varying program participation. 
+Code explanation: We replace all within-option commas with "/" and all between-option commas with "," (space removed). Then, we count the number of programs each employee has participated in, and summarize the energy scores and n sizes of each program count in ascending order. 
+
+```{r}
+library(stringr)
+evs_apr24$evs_program_participation <- gsub(", ", "/", evs_apr24$evs_program_participation)
+head(evs_apr24$evs_program_participation, 10)
+evs_apr24$evs_program_participation <- gsub(" ," ,",", evs_apr24$evs_program_participation)
+head(evs_apr24$evs_program_participation, 10)
+
+evs_apr24$evs_program_participation_count <- str_count(evs_apr24$evs_program_participation, ",") + 1
+head(evs_apr24$evs_program_participation_count, 10)
+
+program_energy <- evs_apr24 %>%
+  group_by(evs_program_participation_count) %>%
+  summarise(meanprogramenergy = mean(evs_energy_glint, na.rm=TRUE),  n = n()) %>%
+  arrange(meanprogramenergy)
+program_energy %>% tbl_df %>% print(n=20)
+```
+
+Analysis: Pulling scores across questions for specific populations, then exporting to a word doc
+Description: In the example below, we pull scores across questions for the 'Product Management' job family, Product Org, Eng Org, and the overall company, put them into a table, and extract the table to a word doc.
+Code explanation: We get all cleaned data columns (everything with 'glint' affixed), create a table to store the scores, a loop to run through each question for each specified population, push the scores into the table we create, then export the table to a word doc stored on your local drive (please check to see where your default save location is for R).
+
+```{r}
+library(dplyr)
+glint_cols <- grep("glint", names(evs_apr24), value = TRUE)
+avg_scores <- data.frame(Question = character(), Avg_Score_Product_Management = double(), Avg_Score_Product = double(), Avg_Score_Engineering = double(), Avg_Score_All = double())
+for (question in glint_cols) {
+  avg_score_product_management <- evs_apr24 %>%
+    filter(job_family == "Product Management") %>%
+    summarize(Avg_Score_Product_Management = mean(get(question), na.rm = TRUE)) %>%
+    pull(Avg_Score_Product_Management)
+  
+  avg_score_product <- evs_apr24 %>%
+    filter(l2_org_name == "Product") %>%
+    summarize(Avg_Score_Product = mean(get(question), na.rm = TRUE)) %>%
+    pull(Avg_Score_Product)
+  
+  avg_score_engineering <- evs_apr24 %>%
+    filter(l2_org_name == "Engineering") %>%
+    summarize(Avg_Score_Engineering = mean(get(question), na.rm = TRUE)) %>%
+    pull(Avg_Score_Engineering)
+  
+  avg_score_all <- evs_apr24 %>%
+    summarize(Avg_Score_All = mean(get(question), na.rm = TRUE)) %>%
+    pull(Avg_Score_All)
+  
+  avg_score_product_management <- round(avg_score_product_management)
+  avg_score_product <- round(avg_score_product)
+  avg_score_engineering <- round(avg_score_engineering)
+  avg_score_all <- round(avg_score_all)
+  
+  avg_scores <- avg_scores %>%
+    add_row(Question = question, 
+            Avg_Score_Product_Management = avg_score_product_management, 
+            Avg_Score_Product = avg_score_product, 
+            Avg_Score_Engineering = avg_score_engineering,
+            Avg_Score_All = avg_score_all)
+}
+print(avg_scores)
+
+library(flextable)
+library(officer)
+ft <- flextable(avg_scores)
+doc <- read_docx()
+doc <- doc %>%
+  body_add_flextable(value = ft) %>%
+  print(target = "avg_scores_table.docx")
+```
+
+Analysis: Comparing DIBs Index scores across different ethnicity groups
+Description: In the example below, we pull DIBs Index scores for different ethnicity groups, conduct t-tests for significance in differences, followed by an effect size (Cohen's D) test.
+Code explanation: We convert all ethnic_origin_group variables into factors first. Then, we create a group called "ethnic_groups" so that we can run t-tests and Cohen's d for every group in this ethnic_groups. Finally, we display the results with the t value, p value, and Cohen's d.
+
+```{r}
+library(dplyr)
+library(purrr)
+library(effsize)
+
+evs_apr24 <- evs_apr24 %>%
+  mutate_at(vars(starts_with("ethnic_origin_group"), workplace_type), as.factor)
+
+ethnic_groups <- c("white", "black", "latino", "asian", "two_or_more")
+
+t_test_results <- ethnic_groups %>%
+  set_names() %>%
+  map(~ {
+    formula <- as.formula(paste("evs_index_dibs_glint ~", paste0("ethnic_origin_group_", .)))
+    
+    t_test <- t.test(formula = formula,
+                     data = evs_apr24,
+                     var.equal = FALSE,
+                     na.action = na.omit)
+    
+    cohen_d <- effsize::cohen.d(formula = formula,
+                                data = evs_apr24,
+                                na.rm = TRUE)
+    
+    list(t_test = t_test, cohen_d = cohen_d)
+  })
+
+t_test_results %>%
+  imap(~ {
+    cat("\nResults for", .y, "group:\n",
+        "t =", round(.x$t_test$statistic, 3),
+        ", df =", round(.x$t_test$parameter, 3),
+        ", p-value =", round(.x$t_test$p.value, 3),
+        "\nCohen's d =", round(.x$cohen_d$estimate, 3),
+        ", 95% CI [", round(.x$cohen_d$conf.int[1], 3), ",", round(.x$cohen_d$conf.int[2], 3), "]\n")
+  })
+```
